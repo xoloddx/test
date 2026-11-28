@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from html import escape
 from typing import Any
 
@@ -24,7 +24,14 @@ from keyboards import (
     services_kb,
     time_slots_kb,
 )
-from utils import booking_card, format_date, format_price, normalize_phone
+from utils import (
+    booking_card,
+    format_date,
+    format_price,
+    is_past_slot,
+    normalize_phone,
+    today_local,
+)
 
 logger = logging.getLogger(__name__)
 router = Router(name="booking")
@@ -123,7 +130,7 @@ async def choose_date(callback: CallbackQuery, state: FSMContext) -> None:
         await callback.answer("Некорректная дата", show_alert=True)
         return
 
-    today = date.today()
+    today = today_local()
     if not today <= selected_date <= today + timedelta(days=13):
         await callback.answer(
             "Выбрать можно только дату в ближайшие 14 дней.",
@@ -132,12 +139,10 @@ async def choose_date(callback: CallbackQuery, state: FSMContext) -> None:
         return
 
     booked = await db.get_booked_times(booking_date)
-    slots = list(WORKDAY_SLOTS)
-    # На сегодняшнюю дату прошедшее время уже не предлагаем.
-    if booking_date == date.today().isoformat():
-        current_time = datetime.now().strftime("%H:%M")
-        slots = [slot for slot in slots if slot > current_time]
-
+    # Прошедшие слоты не показываем (сравнение по часовому поясу бизнеса).
+    slots = [
+        slot for slot in WORKDAY_SLOTS if not is_past_slot(booking_date, slot)
+    ]
     available = [slot for slot in slots if slot not in booked]
     if not available:
         await callback.answer(
@@ -174,11 +179,8 @@ async def choose_time(callback: CallbackQuery, state: FSMContext) -> None:
         )
         return
 
-    # Нельзя записаться на уже прошедшее время сегодняшнего дня.
-    if (
-        booking_date == date.today().isoformat()
-        and slot <= datetime.now().strftime("%H:%M")
-    ):
+    # Нельзя записаться на уже прошедшее время — в том числе на прошлую дату.
+    if is_past_slot(booking_date, slot):
         await callback.answer(
             "Это время уже прошло. Выберите другое.", show_alert=True
         )
@@ -267,6 +269,17 @@ async def save_booking(callback: CallbackQuery, state: FSMContext) -> None:
         await callback.answer(
             "Данные потерялись, начните запись заново", show_alert=True
         )
+        return
+
+    # Финальная проверка: пока клиент заполнял форму, время могло пройти.
+    if is_past_slot(str(data["date"]), str(data["time"])):
+        await state.clear()
+        await callback.message.edit_text(
+            "😔 Это время уже прошло, поэтому запись не создана.\n\n"
+            "Выберите другое время.",
+            reply_markup=retry_booking_kb(),
+        )
+        await callback.answer()
         return
 
     # Услугу могли удалить, пока клиент заполнял форму.

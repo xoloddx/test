@@ -5,7 +5,6 @@ import asyncio
 import logging
 import os
 import sys
-from datetime import datetime
 from pathlib import Path
 
 from aiogram import Bot, Dispatcher
@@ -20,6 +19,7 @@ from aiogram.types.error_event import ErrorEvent
 from config import BASE_DIR, config
 from database.db import DB_PATH, init_db
 from handlers import admin, booking, start
+from utils import now_local
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +92,8 @@ async def main() -> None:
     await init_db()
     logger.info("База данных готова: %s", DB_PATH)
     logger.info(
-        "Время сервера: %s", datetime.now().isoformat(timespec="seconds")
+        "Текущее время (часовой пояс бизнеса): %s",
+        now_local().isoformat(timespec="seconds"),
     )
 
     bot = Bot(

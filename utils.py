@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import html
+import os
 import re
-from datetime import date
+from datetime import date, datetime, time
 from typing import Any, Mapping
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 WEEKDAYS: tuple[str, ...] = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")
 
@@ -18,6 +20,52 @@ STATUS_LABELS: dict[str, str] = {
     "confirmed": "✅ подтверждена",
     "cancelled": "❌ отменена",
 }
+
+DEFAULT_TIMEZONE = "Europe/Moscow"
+
+
+def get_timezone() -> ZoneInfo | None:
+    """Часовой пояс бизнеса: BUSINESS_TZ → TZ → Europe/Moscow."""
+    names: list[str] = []
+    for raw in (
+        os.getenv("BUSINESS_TZ"),
+        os.getenv("TZ"),
+        DEFAULT_TIMEZONE,
+    ):
+        name = (raw or "").strip()
+        if name and name not in names:
+            names.append(name)
+    for name in names:
+        try:
+            return ZoneInfo(name)
+        except (ZoneInfoNotFoundError, ValueError):
+            continue
+    return None
+
+
+def now_local() -> datetime:
+    """Текущее время в часовом поясе бизнеса, а не сервера."""
+    tz = get_timezone()
+    return datetime.now(tz) if tz is not None else datetime.now()
+
+
+def today_local() -> date:
+    return now_local().date()
+
+
+def is_past_slot(iso_date: str, slot: str) -> bool:
+    """True, если дата и время записи уже прошли (или некорректны)."""
+    try:
+        day = date.fromisoformat(iso_date)
+        hour, minute = (int(part) for part in slot.split(":", 1))
+        moment = datetime.combine(day, time(hour, minute))
+    except (ValueError, TypeError):
+        return True
+
+    now = now_local()
+    if now.tzinfo is not None:
+        moment = moment.replace(tzinfo=now.tzinfo)
+    return moment <= now
 
 
 def format_date(iso_date: str) -> str:

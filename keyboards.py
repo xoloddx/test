@@ -1,7 +1,7 @@
 """Все клавиатуры бота в одном месте."""
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import Any, Sequence
 
 from aiogram.types import (
@@ -10,6 +10,8 @@ from aiogram.types import (
     KeyboardButton,
     ReplyKeyboardMarkup,
 )
+
+from utils import today_local
 
 WEEKDAYS: tuple[str, ...] = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")
 
@@ -44,7 +46,7 @@ def services_kb(services: Sequence[dict[str, Any]]) -> InlineKeyboardMarkup:
 
 def calendar_kb(days: int = 14) -> InlineKeyboardMarkup:
     """Inline-календарь на ближайшие N дней, по 3 кнопки в ряд."""
-    today = date.today()
+    today = today_local()
     buttons: list[InlineKeyboardButton] = []
     for offset in range(days):
         day = today + timedelta(days=offset)

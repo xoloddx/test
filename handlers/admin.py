@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import date
 from html import escape
 from typing import Any
 
@@ -21,7 +20,7 @@ from keyboards import (
     back_to_admin_kb,
     delete_services_kb,
 )
-from utils import booking_card, format_date, format_price
+from utils import booking_card, format_date, format_price, today_local
 
 logger = logging.getLogger(__name__)
 router = Router(name="admin")
@@ -106,7 +105,7 @@ async def today_bookings(
         return
     await state.clear()
 
-    today = date.today().isoformat()
+    today = today_local().isoformat()
     bookings = await db.get_bookings_by_date(today)
     if not bookings:
         await callback.message.edit_text(
