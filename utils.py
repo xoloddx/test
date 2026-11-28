@@ -4,7 +4,7 @@ from __future__ import annotations
 import html
 import os
 import re
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import Any, Mapping
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -53,8 +53,10 @@ def today_local() -> date:
     return now_local().date()
 
 
-def is_past_slot(iso_date: str, slot: str) -> bool:
-    """True, если дата и время записи уже прошли (или некорректны)."""
+def is_slot_unavailable(
+    iso_date: str, slot: str, lead_minutes: int = 0
+) -> bool:
+    """True, если слот прошёл или до него меньше lead_minutes минут."""
     try:
         day = date.fromisoformat(iso_date)
         hour, minute = (int(part) for part in slot.split(":", 1))
@@ -65,6 +67,8 @@ def is_past_slot(iso_date: str, slot: str) -> bool:
     now = now_local()
     if now.tzinfo is not None:
         moment = moment.replace(tzinfo=now.tzinfo)
+    if lead_minutes > 0:
+        return moment < now + timedelta(minutes=lead_minutes)
     return moment <= now
 
 

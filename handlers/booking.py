@@ -28,7 +28,7 @@ from utils import (
     booking_card,
     format_date,
     format_price,
-    is_past_slot,
+    is_slot_unavailable,
     normalize_phone,
     today_local,
 )
@@ -39,6 +39,9 @@ router = Router(name="booking")
 WORKDAY_SLOTS: tuple[str, ...] = tuple(
     f"{hour:02d}:00" for hour in range(10, 20)
 )
+
+# Нельзя записаться на слот, до которого осталось меньше 30 минут.
+MIN_LEAD_MINUTES = 30
 
 
 class BookingStates(StatesGroup):
@@ -139,9 +142,11 @@ async def choose_date(callback: CallbackQuery, state: FSMContext) -> None:
         return
 
     booked = await db.get_booked_times(booking_date)
-    # Прошедшие слоты не показываем (сравнение по часовому поясу бизнеса).
+    # Прошедшие слоты и слоты ближе 30 минут не показываем.
     slots = [
-        slot for slot in WORKDAY_SLOTS if not is_past_slot(booking_date, slot)
+        slot
+        for slot in WORKDAY_SLOTS
+        if not is_slot_unavailable(booking_date, slot, MIN_LEAD_MINUTES)
     ]
     available = [slot for slot in slots if slot not in booked]
     if not available:
@@ -179,10 +184,12 @@ async def choose_time(callback: CallbackQuery, state: FSMContext) -> None:
         )
         return
 
-    # Нельзя записаться на уже прошедшее время — в том числе на прошлую дату.
-    if is_past_slot(booking_date, slot):
+    # Нельзя записаться на прошедшее время или меньше чем за 30 минут.
+    if is_slot_unavailable(booking_date, slot, MIN_LEAD_MINUTES):
         await callback.answer(
-            "Это время уже прошло. Выберите другое.", show_alert=True
+            f"Это время уже прошло или до него меньше "
+            f"{MIN_LEAD_MINUTES} минут. Выберите другое.",
+            show_alert=True,
         )
         return
 
@@ -272,10 +279,13 @@ async def save_booking(callback: CallbackQuery, state: FSMContext) -> None:
         return
 
     # Финальная проверка: пока клиент заполнял форму, время могло пройти.
-    if is_past_slot(str(data["date"]), str(data["time"])):
+    if is_slot_unavailable(
+        str(data["date"]), str(data["time"]), MIN_LEAD_MINUTES
+    ):
         await state.clear()
         await callback.message.edit_text(
-            "😔 Это время уже прошло, поэтому запись не создана.\n\n"
+            "😔 Это время уже прошло или до него меньше "
+            f"{MIN_LEAD_MINUTES} минут, поэтому запись не создана.\n\n"
             "Выберите другое время.",
             reply_markup=retry_booking_kb(),
         )
